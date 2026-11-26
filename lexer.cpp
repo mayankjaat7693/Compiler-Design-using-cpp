@@ -7,15 +7,45 @@
 #include<lexer.h>
 using namespace std;
 
-void lexer_error_log::add_error(string err)
+struct _bag bag;
+
+lexer_error_log::lexer_error_log()
 {
-errors.push_back(err);
 }
+
+lexer_error_log::lexer_error_log(string lexeme,uint64_t line_number,uint64_t column_number)
+{
+this->line_number=line_number;
+this->column_number=column_number;
+this->lexeme=lexeme;
+}
+void  lexer_error_log::add_error(const lexer_error_log &err_log)
+{
+errors.push_back(err_log);
+}
+
 void lexer_error_log::print_error()
 {
 for(auto err:errors)
 {
-cout<<err<<endl;
+FILE *file=fopen(bag.file_name.c_str(),"rb");
+fseek(file,bag.line_starts_at_vector[err.line_number-1],SEEK_SET);
+char c;
+string s=string("Line ");
+s+=to_string(err.line_number);
+s+=string(": ");
+cerr<<s;
+int len=s.length();
+while(true)
+{
+c=fgetc(file);
+if(feof(file)||c=='\n')break;
+cerr<<c;
+}
+cerr<<endl;
+for(int i=0;i<err.column_number+len;i++)cerr<<' ';
+cerr<<"^ ERROR"<<endl;
+cerr<<endl;
 }
 }
 int lexer_error_log::has_log()
@@ -32,7 +62,21 @@ this->line_number=line_number;
 this->column_number=column_number;
 }
 
-struct _bag bag;
+
+bool is_alpha(char ch)
+{
+return ((ch>='a' && ch<='z')||(ch>='A' && ch<='Z'));
+}
+
+bool is_and_operator(const char *buf,int index)
+{
+return (buf[index+1]=='n' && buf[index+2]=='d'&& buf[index+3]!='_' && !is_alpha(buf[index+3]));
+}
+
+bool is_or_operator(const char *buf,int index)
+{
+return (buf[index+1]=='r'&& buf[index+2]!='_' && !is_alpha(buf[index+2]));
+}
 
 int lex_it()
 {
@@ -55,13 +99,13 @@ cout<<"unable to open to file,cannot lex it"<<endl;
 return EXIT_FAILURE;
 }
 char *buffer;
-buffer=(char*)malloc(sizeof(char)*s.st_size);
+buffer=(char*)malloc(sizeof(char)*(s.st_size+1));
 if(!buffer)
 {
 cout<<"Low Memory"<<endl;
 return EXIT_FAILURE;
 }
-
+buffer[s.st_size]='\0';
 char *ptr;
 ptr=buffer;
 uint64_t bytes_fetched;
@@ -91,7 +135,7 @@ uint64_t line_number=1;
 string literal;
 string err_string;
 string word;
-bool or_flag;
+bool analyzed_for_and_token;
 char ch;
 uint64_t current=0;
 uint64_t start=0;
@@ -99,9 +143,19 @@ uint64_t buffer_size=s.st_size;
 
 while(current<buffer_size)
 {
-or_flag=false;
+analyzed_for_and_token=false;
 switch(buffer[current])
 {
+case '(' : tokens.push_back(token(string(buffer+start,current-start+1),"",OPEN_ROUND_BRACKET,line_number,column_number));
+           start=++current;
+           ++column_number;
+           break;
+
+case ')' : tokens.push_back(token(string(buffer+start,current-start+1),"",CLOSE_ROUND_BRACKET,line_number,column_number));
+           start=++current;
+           ++column_number;
+           break;
+
 case '+' : tokens.push_back(token(string(buffer+start,current-start+1),"",OPERATOR_ADD,line_number,column_number));
            start=++current;
            ++column_number;
@@ -203,62 +257,27 @@ case ' ' : start=++current;
 case '\r' : start=++current;
             break;
 
-case 'a' : if(current+1<buffer_size && buffer[current+1]=='n')
+case 'a' : if(is_and_operator(buffer,current))
            {
-             ++current;
-             if(current+1<buffer_size && buffer[current+1]=='d')
-               {
-                 ++current;
-                 if(current+1<buffer_size && buffer[current+1]==' ')
-                   {
-                      ++current; 
-                     tokens.push_back(token(string(buffer+start,current-start),"",OPERATOR_AND,line_number,column_number)); 
-                      start=current;
-                      column_number+=3;
-                      break;
-                   }
-                 else
-                   {
-                     or_flag=true;
-                     current=start;
-                   }
-               }
-              else
-               { 
-                 or_flag=true;
-                 current=start;
-               }
+             tokens.push_back(token(string(buffer+start,current-start+3),"",OPERATOR_AND,line_number,column_number));
+           current+=3;
+           column_number+=3;
+           start=current;
+           break;
            }
-          else
-           {
-              or_flag=true;
-              current=start;
-           }
+           else 
+          {
+            analyzed_for_and_token=true;
+          }
 
-
-case 'o' : if(or_flag==false)
-           {
-             if(current+1<buffer_size && buffer[current+1]=='r')
-              {
-                ++current;
-                if(current+1<buffer_size && buffer[current+1]==' ')
-                  {
-                    ++current;
-                    tokens.push_back(token(string(buffer+start,current-start),"",OPERATOR_OR,line_number,column_number));
-                    start=current;
-                    column_number+=2;
-                    break;
-                  }
-                  else
-                  {
-                    current=start;
-                  }
-              }
-             else
-              {
-                current=start;
-              }
-           }
+case 'o': if(!analyzed_for_and_token && is_or_operator(buffer,current))
+         {
+           tokens.push_back(token(string(buffer+start,current-start+2),"",OPERATOR_AND,line_number,column_number));
+           current+=2;
+           column_number+=2;
+           start=current;
+           break;
+         }
 
 default : ch=buffer[current];
 	  if(current<buffer_size && (( ch>='a' && ch<='z') || (ch>='A' && ch<='Z') || (ch=='_')))
@@ -291,11 +310,7 @@ default : ch=buffer[current];
            literal=string(buffer+start,current-start+1);
            if(current==buffer_size)
             {
-              err_string=string("Line ");
-              err_string+=to_string(line_number);
-              err_string+=string(" : ( unterminated line )");
-              err_string+=literal;
-              err_log.add_error(err_string);
+              err_log.add_error(lexer_error_log("Unterimentd line",line_number,column_number));            
             }
           else
             {
@@ -305,12 +320,7 @@ default : ch=buffer[current];
          column_number+=literal.length();
          break;
         }
-err_string=string("Line ");
-err_string+=to_string(line_number);
-err_string+=string(": ( ");
-err_string+=buffer[current];
-err_string+=string(" )");
-err_log.add_error(err_string);
+err_log.add_error(lexer_error_log(string(buffer+start,current-start+1),line_number,column_number));
 ++column_number;
 start=++current;
 }

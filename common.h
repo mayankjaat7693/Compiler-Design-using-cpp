@@ -9,12 +9,18 @@ using namespace std;
 #define false 0
 #define true 1
 
+
 class lexer_error_log
 {
-private :
-vector<string>errors;
+private:
+vector<lexer_error_log>errors;
 public :
-void add_error(string err);
+string lexeme;
+uint64_t line_number;
+uint64_t column_number;
+lexer_error_log();
+lexer_error_log(string lexeme,uint64_t line_number,uint64_t column_number);
+void add_error(const lexer_error_log &err_log);
 void print_error();
 int has_log();
 };
@@ -73,5 +79,4 @@ lexer_error_log err_log;
 };
 
 extern struct _bag bag;
-
 #endif
