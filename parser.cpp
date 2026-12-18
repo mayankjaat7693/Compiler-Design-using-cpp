@@ -6,6 +6,7 @@
 #include<string>
 using namespace std;
 
+int round_bracket_counter;
 struct assignment_production_rule_node
 {
 unordered_set<token_type>allowed_token_types;
@@ -42,6 +43,8 @@ v.push_back(n2);
 assignment_production_rule_node n3;
 n3.allowed_token_types.insert(OPERATOR_ADD);
 n3.allowed_token_types.insert(OPERATOR_SUBTRACT);
+n3.allowed_token_types.insert(OPEN_ROUND_BRACKET);
+n3.allowed_token_types.insert(CLOSE_ROUND_BRACKET);
 n3.next=3;
 n3.next_if_token_matches=4;
 n3.is_optional=true;
@@ -52,6 +55,8 @@ assignment_production_rule_node n4;
 n4.allowed_token_types.insert(NUMBER);
 n4.allowed_token_types.insert(STRING);
 n4.allowed_token_types.insert(IDENTIFIER);
+n4.allowed_token_types.insert(OPEN_ROUND_BRACKET);
+n4.allowed_token_types.insert(CLOSE_ROUND_BRACKET);
 n4.next=5;
 n4.is_optional=false;
 n4.is_end_with_this=true;
@@ -60,6 +65,8 @@ v.push_back(n4);
 assignment_production_rule_node n5;
 n5.allowed_token_types.insert(NUMBER);
 n5.allowed_token_types.insert(IDENTIFIER);
+n5.allowed_token_types.insert(OPEN_ROUND_BRACKET);
+n5.allowed_token_types.insert(CLOSE_ROUND_BRACKET);
 n5.next=5;
 n5.is_optional=false;
 n5.is_end_with_this=true;
@@ -73,10 +80,12 @@ n6.allowed_token_types.insert(OPERATOR_SUBTRACT);
 n6.allowed_token_types.insert(OPERATOR_MULTIPLY);
 n6.allowed_token_types.insert(OPERATOR_DIVIDE);
 n6.allowed_token_types.insert(OPERATOR_ASSIGNMENT);
+n6.allowed_token_types.insert(CLOSE_ROUND_BRACKET);
 n6.next=2;
 n6.is_optional=false;
 n6.is_end_with_this=false;
 v.push_back(n6);
+round_bracket_counter=0;
 }
 
 void create_prules()
@@ -97,9 +106,10 @@ i=0;
 bool correct;
 bool is_first_time;
 int err_line_len,j;
-
+bool is_round_bracket_counter_check;
 while(idx<token_size && tokens[idx].line_number==line_number)
 {
+is_round_bracket_counter_check=true;
 correct=true;
 if(chain[i].allowed_token_types.find(tokens[idx].type)==chain[i].allowed_token_types.end())
 {
@@ -110,12 +120,47 @@ continue;
 }
 correct=false;
 }
+
+if(round_bracket_counter>1 && idx+1==token_size)
+{
+is_round_bracket_counter_check=false;
+correct=false;
+}
+if(tokens[idx].lexeme=="(" && is_round_bracket_counter_check)
+{
+++round_bracket_counter;
+if(chain[i].allowed_token_types.contains(tokens[idx].type))
+{
+++idx;
+continue;
+}
+correct=false;
+}
+
+if(tokens[idx].lexeme==")" && is_round_bracket_counter_check)
+{
+--round_bracket_counter;
+if(round_bracket_counter>=0 && chain[i].allowed_token_types.contains(tokens[idx].type))
+{
+++idx;
+continue;
+}
+correct=false;
+}
+
 if(correct==false)
 {
+string print_line=string("Line ");
+print_line+=to_string(tokens[idx].line_number);
+print_line+=string(": ");
+print_line+=to_string(tokens[idx].column_number);
+print_line+=string(": ");
+uint64_t line_len=print_line.length();
 vector<uint64_t>&line_starts_at_vector=bag.line_starts_at_vector;
 FILE *file=fopen(bag.file_name.c_str(),"rb");
 fseek(file,line_starts_at_vector[tokens[idx].line_number-1],SEEK_SET);
 char c;
+cerr<<print_line;
 while(true)
 {
 c=fgetc(file);
@@ -124,7 +169,15 @@ cerr<<c;
 }
 fclose(file);
 cerr<<endl;
-for(j=0;j<tokens[idx].column_number;++j)cerr<<' ';
+for(j=0;j<tokens[idx].column_number+line_len;++j)cerr<<' ';
+if(!is_round_bracket_counter_check)
+{
+cerr<<" ";
+cerr<<"^ ";
+cerr<<")";
+}
+else
+{
 cerr<<"^ ";
 is_first_time=true;
 cerr<<"expected ";
@@ -141,9 +194,19 @@ else if(tk==OPERATOR_MULTIPLY)cerr<<"*";
 else if(tk==OPERATOR_DIVIDE)cerr<<"/";
 else if(tk==OPERATOR_AND)cerr<<"[and]";
 else if(tk==OPERATOR_OR)cerr<<"[or]";
+else if(tk==OPEN_ROUND_BRACKET)cerr<<"(";
+else if(tk==CLOSE_ROUND_BRACKET)cerr<<")";
+else if(tk==OPERATOR_ASSIGNMENT)cerr<<"=";
 is_first_time=false;
 }
+cerr<<endl;
+if(chain[i].is_optional)
+{
+i=chain[i].next;
+continue;
+}
 return EXIT_FAILURE;
+}
 }
 last_i=i;
 if(chain[i].is_optional)
@@ -161,8 +224,10 @@ if(!chain[last_i].is_end_with_this)
 cerr<<"unexpected end of line"<<endl;
 return EXIT_FAILURE;
 }
+cout<<round_bracket_counter<<endl;
 return EXIT_SUCCESS;
 }
+
 
 int main(int argc,char *argv[])
 {
@@ -208,9 +273,10 @@ continue;
 switch(tokens[index].type)
 {
 case IDENTIFIER :if(validate_assignment_production_rule(index)==EXIT_FAILURE)
-{
-exit(EXIT_FAILURE);
-}
+                 {
+                    exit(EXIT_FAILURE);
+                 } 
+
 default :
 break;
 }
