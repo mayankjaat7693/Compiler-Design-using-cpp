@@ -1,3 +1,37 @@
+# Linux / Unix
+*~
+.*.swp
+.nfs*
+.Trash-*
+.directory
+
+# Vim
+[._]*.s[a-v][a-z]
+[._]*.sw[a-p]
+Session.vim
+.netrwhist
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+
+# C/C++ build artifacts
+*.o
+*.a
+*.so
+*.out
+a.out
+
+# Flex / Bison generated files
+lex.yy.c
+lex.yy.h
+y.tab.c
+y.tab.h
+
+# Build
+build/
+bin/
 *.swp
 *.swo
 *.swn
